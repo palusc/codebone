@@ -13,6 +13,15 @@ App release `1.8a` maps to npm `1.8.0-a`; `1.8b` maps to `1.8.0-b`.
 
 ---
 
+## [2.0d] - 2026-11-07
+
+### Fixed
+- Removing CodeBone now clears Codex MCP tool and environment subtables, including orphaned entries that prevented ChatGPT/Codex from loading their configuration.
+- MCP registration keeps disabled connections disabled, uses an optional Codex server and replaces stale transport settings.
+- Codex configuration cleanup writes atomically and reports failures instead of silently ignoring them.
+
+---
+
 ## [2.0c] - 2026-11-06
 
 ### Changed

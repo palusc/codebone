@@ -962,3 +962,52 @@ def test_uninstall_restores_codex_cursor_and_antigravity(world):
     adata = json.loads(ag_json.read_text())
     assert "CODEBONE_MANAGED" not in adata.get("terminal.integrated.env.osx", {})
     assert adata.get("editor.tabSize") == 2
+
+
+@pytest.mark.parametrize('shell', [False, True])
+@pytest.mark.parametrize('orphan', [False, True])
+def test_codex_removal_includes_tool_and_env_subtables(world, shell, orphan):
+    import tomllib
+
+    path = world['home'] / '.codex' / 'config.toml'
+    keep = 'model = "mine"\n\n[mcp_servers.other]\ncommand = "other"\nargs = [\n  "a",\n  "b",\n]\n'
+    cb = '' if orphan else '[mcp_servers.codebone]\ncommand = "python"\nargs = [\n  "-m",\n  "codebone_mcp.server",\n]\n'
+    text = keep + cb + '[ mcp_servers."codebone".tools.cb ] # approvals\napproval_mode = "approve"\n[mcp_servers.codebone.env]\nKEEP = "1"\n[features]\nmemories = true\n'
+    _write(path, text)
+    if shell:
+        result = _shell(world, '--dry-run')
+        assert result.returncode == 0, result.stderr
+    else:
+        un.run_uninstall(home=world['home'], bundle=world['bundle'], dry_run=True)
+    assert path.read_text() == text
+    if shell:
+        result = _shell(world, '--yes', '--keep-app')
+        assert result.returncode == 0, result.stderr
+    else:
+        report = un.run_uninstall(home=world['home'], bundle=world['bundle'], remove_app=False)
+        assert not report.errors
+    remaining = tomllib.loads(path.read_text())
+    assert remaining == tomllib.loads(keep + '[features]\nmemories = true\n')
+    assert 'codebone' not in remaining['mcp_servers']
+
+
+def test_codex_cleanup_preserves_table_like_text_in_strings():
+    keep = '''description = """
+[mcp_servers.codebone]
+command = "example only"
+"""
+[mcp_servers.other]
+args = [
+  "first",
+  "second",
+]
+'''
+    text = keep + '[mcp_servers.codebone.tools.cb]\napproval_mode = "approve"\n'
+    assert un.remove_codex_mcp(text) == keep
+
+
+def test_shell_codex_cleanup_matches_python():
+    """The app may already be gone when the standalone fallback is needed."""
+    source = (REPO / 'src' / 'uninstall.py').read_text()
+    helper = source[source.index('def _codex_mcp_sections('):source.index('\ndef _save(')]
+    assert helper in (REPO / 'uninstall.sh').read_text()

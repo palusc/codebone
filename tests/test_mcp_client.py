@@ -63,3 +63,44 @@ def test_404_fallback_retries_only_missing_routes(monkeypatch):
     monkeypatch.setattr(mcp_server.httpx, "post", route_missing)
     out = mcp_server._post("/codebone/scans/adopt", {"scan_id": "x"})
     assert len(hits) == 2 and hits[0].endswith("/codebone/scans/adopt") and hits[1].endswith("/pug/scans/adopt")
+
+
+def test_stdio_initializes_and_answers_without_desktop_app():
+    """A stopped desktop service must not break the MCP handshake or subsequent tool calls."""
+    import asyncio
+    import os
+    import sys
+    from pathlib import Path
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    async def check():
+        params = StdioServerParameters(
+            command=sys.executable, args=['-m', 'codebone_mcp.server'],
+            cwd=str(Path(__file__).resolve().parents[1]),
+            env={key: val for key, val in os.environ.items() if key != 'CODEBONE_PORT'},
+        )
+        async with stdio_client(params) as (reader, writer):
+            async with ClientSession(reader, writer) as session:
+                await session.initialize()
+                assert 'cb' in {tool.name for tool in (await session.list_tools()).tools}
+                for name in ('cb', 'codebone_status'):
+                    result = await session.call_tool(name, {})
+                    assert not result.isError
+                    assert 'not reachable' in result.content[0].text
+
+    asyncio.run(asyncio.wait_for(check(), timeout=20))
+
+
+def test_stopped_desktop_returns_tool_message(monkeypatch):
+    import httpx
+
+    monkeypatch.setenv('CODEBONE_PORT', '8053')
+    monkeypatch.setattr(mcp_server, '_connection', lambda: ('http://127.0.0.1:8053', {}))
+
+    def refused(*args, **kwargs):
+        raise httpx.ConnectError('Connection refused')
+
+    monkeypatch.setattr(mcp_server.httpx, 'get', refused)
+    assert 'not answering' in mcp_server.cb()
+    assert 'not answering' in mcp_server.codebone_status()

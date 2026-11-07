@@ -50,7 +50,8 @@ def test_issue_1_dynamic_port_probe_and_mcp_patch(monkeypatch):
     (home / ".cursor").mkdir()
     (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {
         "other": {"command": "x"},
-        "codebone": {"command": "old", "env": {"CODEBONE_PORT": "9999", "KEEP": "1"}},
+        "codebone": {"command": "old", "type": "sse", "url": "http://old", "disabled": True,
+                     "env": {"CODEBONE_PORT": "9999", "KEEP": "1"}},
     }}))
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_path = Path(tmp_dir)
@@ -60,6 +61,8 @@ def test_issue_1_dynamic_port_probe_and_mcp_patch(monkeypatch):
         assert data["mcpServers"]["other"] == {"command": "x"}
         entry = data["mcpServers"]["codebone"]
         assert entry["args"] == ["-m", "codebone_mcp.server"]
+        assert "url" not in entry and "type" not in entry
+        assert entry["disabled"] is True
         assert entry["env"] == {"KEEP": "1"}, "stale pinned port must go, unrelated env must stay"
         assert not (home / ".gemini").exists(), "clients that are not installed are not touched"
         for d in (".cursor", ".gemini", ".agents"):
@@ -261,3 +264,29 @@ def test_issue_6_initial_days_and_status_mcp_metadata():
         assert data["is_first_days"] is True
         assert "mcp_guide_url" in data
         assert "mcp-setup" in data["mcp_guide_url"]
+
+
+def test_codex_registration_repairs_transport_and_respects_disabled(monkeypatch, isolated_home):
+    import tomllib
+    from src import server
+
+    monkeypatch.delenv('CODEBONE_NO_MCP_PATCH')
+    monkeypatch.setattr(server, 'register_claude_cli', lambda cmd: None)
+    monkeypatch.setattr(server, '_resolve_python_cmd', lambda: '/path with spaces/python3')
+    path = isolated_home / '.codex' / 'config.toml'
+    path.parent.mkdir()
+    for parent in ('', '[mcp_servers.codebone]\nurl = "http://old"\nenabled = false\nrequired = true\n'):
+        path.write_text('model = "mine"\n' + parent + '[mcp_servers.codebone.tools.cb]\napproval_mode = "approve"\n[features]\nmemories = true\n')
+        patch_mcp_configs(8053)
+        first = path.read_text()
+        data = tomllib.loads(first)
+        entry = data['mcp_servers']['codebone']
+        assert entry['command'] == '/path with spaces/python3'
+        assert entry['args'] == ['-m', 'codebone_mcp.server']
+        assert entry['required'] is False
+        assert 'url' not in entry
+        assert entry.get('enabled', True) == (not bool(parent))
+        assert entry['tools']['cb']['approval_mode'] == 'approve'
+        assert data['model'] == 'mine' and data['features']['memories']
+        patch_mcp_configs(8053)
+        assert path.read_text() == first

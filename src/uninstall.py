@@ -572,12 +572,41 @@ def _ours(data: dict, nested: bool, pop: bool = False) -> List[str]:
     return found
 
 
+def _codex_mcp_sections(text: str):
+    """Split table blocks, including quoted keys; an array value is not a table header."""
+    key = r'(?:[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|\'[^\']*\')'
+    header = re.compile(r"^[ \t]*\[(\[?)\s*(" + key + r"(?:\s*\.\s*" + key + r")*)\s*\]\1[ \t]*(?:#.*)?$", re.M)
+    # Headers inside a multiline string belong to its value, not to another table.
+    strings = re.compile(r'"""(?:\\[\s\S]|(?!""")[\s\S])*"""'
+                         r"|'''[\s\S]*?'''|\"(?:[^\"\\\n]|\\.)*\"|'[^'\n]*'|#[^\n]*")
+    spans = [(m.start(), m.end()) for m in strings.finditer(text)]
+    matches = [m for m in header.finditer(text)
+               if not any(start <= m.start() < end for start, end in spans)]
+    yield (), text[:matches[0].start()] if matches else text
+    for i, match in enumerate(matches):
+        keys = tuple(json.loads(k) if k.startswith('"') else k.strip("'")
+                     for k in re.findall(key, match.group(2)))
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        yield keys, text[match.start():end]
+
+
+def remove_codex_mcp(text: str) -> str:
+    # Tool approval/env subtables also create a server: leaving one behind makes Codex reject its transport.
+    return "".join(block for keys, block in _codex_mcp_sections(text)
+                   if keys[:2] != ("mcp_servers", "codebone"))
+
+
 def _save(path: Path, text: str, data: dict) -> None:
     """Atomic rewrite that keeps the file's indentation, trailing newline, permissions and symlink."""
     m = re.search(r"^([ \t]+)\S", text, re.M)
     out = json.dumps(data, indent=m.group(1) if m else None, ensure_ascii=False)
     if text.endswith("\n"):
         out += "\n"
+    _save_text(path, out)
+
+
+def _save_text(path: Path, out: str) -> None:
+    """Replace config contents atomically, keeping permissions and symlink targets."""
     target = Path(os.path.realpath(path))
     tmp = target.with_name(target.name + ".codebone-tmp")
     try:
@@ -820,23 +849,13 @@ class _Runner:
         if codex_cfg.exists():
             try:
                 ctext = codex_cfg.read_text(encoding="utf-8")
-                if "[mcp_servers.codebone]" in ctext:
+                cleaned = remove_codex_mcp(ctext)
+                if cleaned != ctext:
                     if not self.dry:
-                        lines = ctext.splitlines()
-                        res = []
-                        in_cb = False
-                        for l in lines:
-                            if l.strip() == "[mcp_servers.codebone]":
-                                in_cb = True
-                                continue
-                            elif in_cb and l.strip().startswith("["):
-                                in_cb = False
-                            if not in_cb:
-                                res.append(l)
-                        codex_cfg.write_text("\n".join(res) + "\n", encoding="utf-8")
+                        _save_text(codex_cfg, cleaned)
                     self.report.removed.append(f"MCP server entry in {self.t(codex_cfg)}")
-            except OSError:
-                pass
+            except Exception as exc:
+                self.report.errors.append(f"MCP config {self.t(codex_cfg)}: {exc}")
 
     def modules(self) -> None:
         """Take coding agents off routed model modules (restoring their previous settings) and delete the module keys."""

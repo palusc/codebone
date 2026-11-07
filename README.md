@@ -8,7 +8,7 @@ codebone turns a codebase into a live, local architecture graph and serves focus
 
 [**Download for macOS**](https://github.com/palusc/codebone/releases/latest/download/codebone-macos-arm64.dmg) · [Website](https://codeb.one) · [Benchmark](https://github.com/palusc/codebone-benchmark) · [Latest release](https://github.com/palusc/codebone/releases/latest)
 
-[![Release](https://img.shields.io/badge/version-2.0a-b9ff66?style=flat-square)](https://github.com/palusc/codebone/releases/latest)
+[![Release](https://img.shields.io/badge/version-2.0d-b9ff66?style=flat-square)](https://github.com/palusc/codebone/releases/latest)
 [![Platform](https://img.shields.io/badge/macOS_13%2B-Apple_Silicon-111317?style=flat-square&logo=apple)](#requirements)
 [![MCP](https://img.shields.io/badge/MCP-native-917cff?style=flat-square)](#mcp-setup)
 [![License](https://img.shields.io/badge/license-MIT-6ddbd3?style=flat-square)](LICENSE)
@@ -219,7 +219,9 @@ Use **Settings → Uninstall codebone…** in the menu bar app, or run:
 ./uninstall.sh --yes
 ```
 
-The uninstaller removes codebone's app data and agent configuration entries. It does not delete project folders.
+The uninstaller removes codebone's app data and agent configuration entries, including Codex tool approvals and environment subtables. It does not delete project folders.
+
+CodeBone is optional: its Codex registration uses `required = false` and preserves `enabled = false`. With the desktop app stopped, the MCP bridge still initializes and reports that context is unavailable. If the app was deleted manually and ChatGPT/Codex reports `invalid transport`, run `./uninstall.sh --yes` from this checkout to remove leftover CodeBone entries.
 
 ---
 

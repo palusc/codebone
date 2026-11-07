@@ -130,6 +130,8 @@ def patch_mcp_configs(port: int, project_path: Optional[Path] = None):
             entry = servers.get("codebone")
             if not isinstance(entry, dict):
                 entry = {}
+            for field in ("url", "type", "transport", "headers"):
+                entry.pop(field, None)
             entry["command"] = python_cmd
             entry["args"] = ["-m", "codebone_mcp.server"]
             env = entry.get("env")
@@ -152,31 +154,30 @@ def patch_mcp_configs(port: int, project_path: Optional[Path] = None):
     if codex_toml.parent.exists():
         try:
             raw = codex_toml.read_text(encoding="utf-8") if codex_toml.exists() else ""
-            if "[mcp_servers.codebone]" not in raw:
-                snippet = (
-                    "\n[mcp_servers.codebone]\n"
-                    f'command = "{python_cmd}"\n'
-                    'args = [\n    "-m",\n    "codebone_mcp.server",\n]\n'
-                )
-                codex_toml.write_text(raw + snippet, encoding="utf-8")
+            from .uninstall import _codex_mcp_sections, _save_text
+
+            blocks = list(_codex_mcp_sections(raw))
+            root = next((block for keys, block in blocks if keys == ("mcp_servers", "codebone")), "")
+            # Keep the disabled flag and tool/env subtables while replacing obsolete transport settings.
+            import re
+            disabled = bool(re.search(r"^\s*enabled\s*=\s*false\s*(?:#.*)?$", root, re.M))
+            snippet = (
+                "[mcp_servers.codebone]\n"
+                f"command = {json.dumps(python_cmd)}\n"
+                'args = ["-m", "codebone_mcp.server"]\n'
+                'required = false\n'
+                + ('enabled = false\n' if disabled else '')
+            )
+            new_text = "".join(snippet if keys == ("mcp_servers", "codebone") else block
+                               for keys, block in blocks)
+            if not root:
+                new_text = new_text.rstrip("\n") + "\n\n" + snippet
+            if new_text != raw:
+                if codex_toml.exists():
+                    _save_text(codex_toml, new_text)
+                else:
+                    codex_toml.write_text(new_text, encoding="utf-8")
                 logger.info("Updated MCP config %s", codex_toml)
-            else:
-                lines = raw.splitlines()
-                in_cb = False
-                changed = False
-                for idx, l in enumerate(lines):
-                    if l.strip() == "[mcp_servers.codebone]":
-                        in_cb = True
-                    elif in_cb and l.strip().startswith("["):
-                        break
-                    elif in_cb and l.strip().startswith("command ="):
-                        new_line = f'command = "{python_cmd}"'
-                        if lines[idx] != new_line:
-                            lines[idx] = new_line
-                            changed = True
-                if changed:
-                    codex_toml.write_text("\n".join(lines) + "\n", encoding="utf-8")
-                    logger.info("Updated MCP config %s", codex_toml)
         except Exception as exc:
             logger.warning("Could not update MCP config at %s: %s", codex_toml, exc)
 

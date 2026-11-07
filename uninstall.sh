@@ -227,6 +227,46 @@ for path, dirs, deletable, nested, in_project in files:
             if os.path.exists(tmp):
                 os.unlink(tmp)
     print("  %s MCP entry %s in %s" % (verb, ", ".join(sorted(set(hits))), path))
+def _codex_mcp_sections(text: str):
+    """Split table blocks, including quoted keys; an array value is not a table header."""
+    key = r'(?:[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|\'[^\']*\')'
+    header = re.compile(r"^[ \t]*\[(\[?)\s*(" + key + r"(?:\s*\.\s*" + key + r")*)\s*\]\1[ \t]*(?:#.*)?$", re.M)
+    # Headers inside a multiline string belong to its value, not to another table.
+    strings = re.compile(r'"""(?:\\[\s\S]|(?!""")[\s\S])*"""'
+                         r"|'''[\s\S]*?'''|\"(?:[^\"\\\n]|\\.)*\"|'[^'\n]*'|#[^\n]*")
+    spans = [(m.start(), m.end()) for m in strings.finditer(text)]
+    matches = [m for m in header.finditer(text)
+               if not any(start <= m.start() < end for start, end in spans)]
+    yield (), text[:matches[0].start()] if matches else text
+    for i, match in enumerate(matches):
+        keys = tuple(json.loads(k) if k.startswith('"') else k.strip("'")
+                     for k in re.findall(key, match.group(2)))
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        yield keys, text[match.start():end]
+
+
+def remove_codex_mcp(text: str) -> str:
+    # Tool approval/env subtables also create a server: leaving one behind makes Codex reject its transport.
+    return "".join(block for keys, block in _codex_mcp_sections(text)
+                   if keys[:2] != ("mcp_servers", "codebone"))
+
+codex = J(home, ".codex", "config.toml")
+if os.path.isfile(codex):
+    text = open(codex, encoding="utf-8").read()
+    cleaned = remove_codex_mcp(text)
+    if cleaned != text:
+        if not dry:
+            target = os.path.realpath(codex)
+            tmp = target + ".codebone-tmp"
+            try:
+                open(tmp, "w", encoding="utf-8").write(cleaned)
+                shutil.copymode(target, tmp)
+                os.replace(tmp, target)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+        print("  %s MCP entry codebone in %s" % ("would remove" if dry else "removed", codex))
+
 sys.exit(3 if project_edit else 0)
 PYEOF
 

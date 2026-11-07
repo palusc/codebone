@@ -4,8 +4,8 @@
 class Codebone < Formula
   desc "Invisible menubar assistant indexing live codebase structure on Apple Silicon"
   homepage "https://github.com/palusc/codebone"
-  url "https://github.com/palusc/codebone/releases/download/v2.0/codebone-macos-arm64.zip"
-  sha256 "fb375c7d1ac80ab28ef170e9036a07d7a77a70d609de45fe23a8e0d26da2a5d3"
+  url "https://github.com/palusc/codebone/releases/download/v2.0d/codebone-macos-arm64.zip"
+  sha256 "e0884bbc9e00ccf9287911a2a76d6e9d700c7eaf9347e2e6ec0e58f9eec38b3a"
   license "MIT"
   head "https://github.com/palusc/codebone.git", branch: "main"
 

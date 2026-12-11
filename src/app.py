@@ -2624,20 +2624,19 @@ class CodeBoneApp(rumps.App):
 
         alert = NSAlert.alloc().init()
         alert.setMessageText_("Add Model")
-        alert.setInformativeText_("Enter the provider, its exact model ID, API URL and key.")
+        alert.setInformativeText_("Enter the provider, its exact model ID and key. URLs are filled in automatically.")
         alert.addButtonWithTitle_("Add Model")
         alert.addButtonWithTitle_("Cancel")
-        form = NSView.alloc().initWithFrame_(NSRect(NSPoint(0, 0), NSSize(420, 330)))
+        form = NSView.alloc().initWithFrame_(NSRect(NSPoint(0, 0), NSSize(420, 200)))
         fields = []
-        for i, label in enumerate(("Provider name", "Exact model ID from the provider", "Anthropic API base URL · Claude Code",
-                                   "OpenAI API base URL · compatible coding agents", "API key · saved in macOS Keychain")):
-            y = 300 - i * 64
+        for i, label in enumerate(("Provider name", "Exact model ID from the provider", "API key · saved in macOS Keychain")):
+            y = 170 - i * 64
             caption = NSTextField.labelWithString_(label)
             caption.setFrame_(NSRect(NSPoint(0, y), NSSize(420, 18)))
             caption.setFont_(NSFont.systemFontOfSize_(12))
             caption.setTextColor_(NSColor.secondaryLabelColor())
             form.addSubview_(caption)
-            field_class = NSSecureTextField if i == 4 else NSTextField
+            field_class = NSSecureTextField if i == 2 else NSTextField
             field = field_class.alloc().initWithFrame_(NSRect(NSPoint(0, y - 29), NSSize(420, 25)))
             field.setFont_(NSFont.systemFontOfSize_(13))
             field.setAccessibilityLabel_(label)
@@ -2648,9 +2647,9 @@ class CodeBoneApp(rumps.App):
         alert.setAccessoryView_(form)
         alert.window().setInitialFirstResponder_(fields[0])
         while alert.runModal() == 1000:
-            name, model, anthropic_url, openai_url, key = [field.stringValue().strip() for field in fields]
+            name, model, key = [field.stringValue().strip() for field in fields]
             try:
-                module = modules.add_module(self.config, name, model, key, anthropic_url, openai_url)
+                module = modules.add_module(self.config, name, model, key)
                 self.config.set("module_selected", module["id"])
                 break
             except (ValueError, RuntimeError) as exc:

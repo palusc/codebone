@@ -13,6 +13,13 @@ App release `1.8a` maps to npm `1.8.0-a`; `1.8b` maps to `1.8.0-b`.
 
 ---
 
+## [2.0e] - 2026-12-11
+
+### Changed
+- Add Model dialog only asks for provider name, model ID and API key. Base URLs are filled in automatically for OpenAI, Anthropic, OpenRouter, Xiaomi MiMo, Ollama and LM Studio; other providers can paste their OpenAI-format URL as the provider name.
+
+---
+
 ## [2.0d] - 2026-11-07
 
 ### Fixed

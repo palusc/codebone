@@ -340,3 +340,11 @@ def test_detect_provider_and_format_model_name():
     m4 = {"name": "Already Formatted (OpenRouter)", "openai_url": "https://openrouter.ai/api/v1"}
     assert modules.format_model_name(m4) == "Already Formatted (OpenRouter)"
 
+
+
+def test_add_fills_urls_from_provider_name(env):
+    cfg, _, kc = env
+    mod = modules.add_module(cfg, "OpenRouter", "openai/gpt-4o-mini", "k", keychain=kc)
+    assert mod["openai_url"] == "https://openrouter.ai/api/v1"
+    with pytest.raises(ValueError):
+        modules.add_module(cfg, "Unknownco", "m", "k", keychain=kc)

@@ -35,6 +35,31 @@ PRESETS = [
      "openai_url": "http://localhost:11434/v1"},
 ]
 
+# provider keyword in the typed name -> base URLs, so the Add Model dialog only needs name, model ID and key
+KNOWN_URLS = [
+    ("xiaomi", {"anthropic_url": "https://api.xiaomimimo.com/anthropic", "openai_url": "https://api.xiaomimimo.com/v1"}),
+    ("mimo", {"anthropic_url": "https://api.xiaomimimo.com/anthropic", "openai_url": "https://api.xiaomimimo.com/v1"}),
+    ("openrouter", {"openai_url": "https://openrouter.ai/api/v1"}),
+    ("anthropic", {"anthropic_url": "https://api.anthropic.com/v1"}),
+    ("claude", {"anthropic_url": "https://api.anthropic.com/v1"}),
+    ("openai", {"openai_url": "https://api.openai.com/v1"}),
+    ("ollama", {"openai_url": "http://localhost:11434/v1"}),
+    ("lmstudio", {"openai_url": "http://localhost:1234/v1"}),
+    ("lm studio", {"openai_url": "http://localhost:1234/v1"}),
+]
+
+
+def guess_urls(name: str, key: str = "") -> Dict[str, str]:
+    """Base URLs for a provider name (or an sk-ant- key); {} if unknown."""
+    low = name.lower()
+    for word, urls in KNOWN_URLS:
+        if word in low:
+            return dict(urls)
+    if key.strip().startswith("sk-ant-"):
+        return {"anthropic_url": "https://api.anthropic.com/v1"}
+    return {}
+
+
 # app id -> (menu name, API format the app needs)
 APPS = {
     "claude-code": ("Claude Code", "anthropic"),
@@ -605,7 +630,7 @@ def validate(name: str, model: str, key: str, anthropic_url: str = "", openai_ur
         return "Name, model and API key are required."
     urls = [u.strip() for u in (anthropic_url, openai_url) if u and u.strip()]
     if not urls:
-        return "Give at least one base URL (Anthropic format for Claude Code, OpenAI format for opencode)."
+        return "Unknown provider. Use a known name (OpenAI, Anthropic, OpenRouter, Xiaomi MiMo, Ollama, LM Studio) or paste its OpenAI-format base URL as the provider name."
     for u in urls:
         low = u.lower()
         if not (low.startswith("https://") or low.startswith(("http://127.0.0.1", "http://localhost"))):
@@ -615,6 +640,11 @@ def validate(name: str, model: str, key: str, anthropic_url: str = "", openai_ur
 
 def add_module(config, name: str, model: str, key: str, anthropic_url: str = "", openai_url: str = "",
                keychain: Optional[Keychain] = None) -> dict:
+    if not (anthropic_url.strip() or openai_url.strip()):
+        guessed = guess_urls(name, key)
+        anthropic_url, openai_url = guessed.get("anthropic_url", ""), guessed.get("openai_url", "")
+        if not (anthropic_url or openai_url) and name.strip().lower().startswith("http"):
+            openai_url = name.strip()  # unknown provider: pasting its OpenAI-format URL as the name works
     problem = validate(name, model, key, anthropic_url, openai_url)
     if problem:
         raise ValueError(problem)

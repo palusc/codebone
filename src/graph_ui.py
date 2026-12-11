@@ -1068,8 +1068,20 @@ function buildGraph(graph, fit) {
       data: { domains: [c.label], summary: 'Cluster of ' + c.files.length + ' files around ' + c.label + '.' },
     };
   });
+  // Files start on a sunflower spiral around their cluster hub, so a big project opens as
+  // readable islands instead of one hairball that a few layout ticks can't untangle.
+  const slot = Object.create(null);
+  communities.forEach(c => c.files.forEach((p, k) => { slot[p] = { hub: map['domain:' + c.id], k, n: c.files.length }; }));
+  if (communities.length) {
+    const avg = graph.nodes.length / communities.length, sp = Math.max(60, 60 * Math.sqrt(avg));
+    communities.forEach((c, i) => { const h = map['domain:' + c.id]; if (!previous[h.id]) {
+      const q = gridPos(i, communities.length); h.x = cx + (q.x - cx) / 60 * sp; h.y = cy + (q.y - cy) / 60 * sp; } });
+  }
+  let loose = 0;
+  const nearHub = (s, k) => ({ x: s.hub.x + 22 * Math.sqrt(k + 1) * Math.cos(k * 2.399), y: s.hub.y + 22 * Math.sqrt(k + 1) * Math.sin(k * 2.399) });
   graph.nodes.forEach((path, i) => {
-    const id = 'file:' + path, old = previous[id], p = gridPos(i, graph.nodes.length);
+    const id = 'file:' + path, old = previous[id];
+    const p = slot[path] ? nearHub(slot[path], slot[path].k) : (communities.length ? nearHub({ hub: { x: cx, y: cy } }, loose++) : gridPos(i, graph.nodes.length));
     map[id] = {
       id, label: path.split('/').pop(), path, type: 'file', radius: COLOR_MAP.file.radius, vx: 0, vy: 0,
       x: old ? old.x : p.x, y: old ? old.y : p.y,
@@ -1098,7 +1110,7 @@ function buildGraph(graph, fit) {
 
   const fresh = nodes.filter(n => !previous[n.id]).length;
   if (fit || fresh > nodes.length / 2) {
-    runForceLayout(nodes.length > 2500 ? 18 : nodes.length > 1200 ? 30 : nodes.length > 600 ? 60 : nodes.length > 300 ? 90 : 140);
+    runForceLayout(nodes.length > 2500 ? 40 : nodes.length > 1200 ? 30 : nodes.length > 600 ? 60 : nodes.length > 300 ? 90 : 140, 1500);
     fitView();
   } else if (fresh) {
     runForceLayout(35);  // settle only the new nodes' neighbourhood; keep the user's view
@@ -1109,9 +1121,10 @@ function buildGraph(graph, fit) {
 }
 
 // Repulsion uses a spatial grid (neighbouring cells only), so a tick costs O(N) instead of O(N^2).
-function runForceLayout(ticks) {
-  const CELL = 420;
+function runForceLayout(ticks, budgetMs) {
+  const CELL = 420, t0 = Date.now();
   for (let t = 0; t < ticks; t++) {
+    if (budgetMs && Date.now() - t0 > budgetMs) break;
     const grid = new Map();
     for (const n of nodes) {
       const key = Math.floor(n.x / CELL) + ',' + Math.floor(n.y / CELL);
@@ -1180,11 +1193,14 @@ function draw() {
   const vx0 = -pan.x / zoom - 40, vy0 = -pan.y / zoom - 40;
   const vx1 = (window.innerWidth - pan.x) / zoom + 40, vy1 = (window.innerHeight - pan.y) / zoom + 40;
   const inView = n => n.x >= vx0 && n.x <= vx1 && n.y >= vy0 && n.y <= vy1;
+  // Big graphs zoomed out: only highlighted edges and plain dots; detail returns when you zoom in.
+  const overview = nodes.length > 1500 && zoom < 0.9;
 
   for (const e of edges) {
     const a = e.a, b = e.b;
     if (!inView(a) && !inView(b)) continue;
     const hot = (hoveredNode && (a === hoveredNode || b === hoveredNode)) || (selectedNode && (a === selectedNode || b === selectedNode));
+    if (overview && !hot) continue;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
@@ -1208,6 +1224,23 @@ function draw() {
     ctx.stroke();
   }
   ctx.setLineDash([]);
+
+  if (overview && activeFilter === 'all' && !searchQuery) {
+    for (const type of ['file', 'domain']) {
+      const cfg = COLOR_MAP[type], r = Math.max(2, (type === 'domain' ? 8 : 3) / zoom);
+      ctx.fillStyle = cfg.fill;
+      ctx.beginPath();
+      for (const n of nodes) if (n.type === type && inView(n)) { ctx.moveTo(n.x + r, n.y); ctx.arc(n.x, n.y, r, 0, Math.PI * 2); }
+      ctx.fill();
+    }
+    ctx.font = '700 ' + Math.max(11, 13 / zoom) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e2e8f0';
+    for (const n of nodes) if (n.type === 'domain' && inView(n)) ctx.fillText(n.label.length > 24 ? n.label.slice(0, 22) + '…' : n.label, n.x, n.y - 14 / zoom);
+    if (hoveredNode || selectedNode) nodes.forEach(n => { if ((n === hoveredNode || n === selectedNode) && inView(n)) { ctx.beginPath(); ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); } });
+    ctx.restore();
+    return;
+  }
 
   for (const n of nodes) {
     if (!inView(n)) continue;
@@ -1302,7 +1335,7 @@ canvas.addEventListener('mouseleave', () => { if (hoveredNode) { hoveredNode = n
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   const factor = e.deltaY < 0 ? 1.12 : 0.89;
-  const next = Math.max(0.12, Math.min(4.5, zoom * factor));
+  const next = Math.max(0.03, Math.min(4.5, zoom * factor));
   const applied = next / zoom;
   pan.x = e.clientX + (pan.x - e.clientX) * applied;
   pan.y = e.clientY + (pan.y - e.clientY) * applied;
@@ -1402,14 +1435,14 @@ function focusNode(id) {
 }
 
 function zoomIn() { zoom = Math.min(4.5, zoom * 1.25); requestDraw(); }
-function zoomOut() { zoom = Math.max(0.12, zoom / 1.25); requestDraw(); }
+function zoomOut() { zoom = Math.max(0.03, zoom / 1.25); requestDraw(); }
 function resetPan() { pan.x = window.innerWidth / 2; pan.y = window.innerHeight / 2; zoom = 1; requestDraw(); }
 function fitView() {
   if (!nodes.length) return;
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const n of nodes) { minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x); minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y); }
   const width = Math.max(100, maxX - minX + 160), height = Math.max(100, maxY - minY + 160);
-  zoom = Math.max(0.12, Math.min(window.innerWidth / width, window.innerHeight / height, 1.2));
+  zoom = Math.max(0.03, Math.min(window.innerWidth / width, window.innerHeight / height, 1.2));
   pan.x = (window.innerWidth / 2) - ((minX + maxX) / 2) * zoom;
   pan.y = (window.innerHeight / 2) - ((minY + maxY) / 2) * zoom;
   requestDraw();

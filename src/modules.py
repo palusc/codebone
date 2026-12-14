@@ -628,6 +628,8 @@ def validate(name: str, model: str, key: str, anthropic_url: str = "", openai_ur
     """Returns a problem description, or None if the entry is usable."""
     if not (name.strip() and model.strip() and key.strip()):
         return "Name, model and API key are required."
+    if model.strip().lower().endswith(":batch"):
+        return "Batch-only models cannot be used by interactive coding agents. Choose the same model without the :batch suffix."
     urls = [u.strip() for u in (anthropic_url, openai_url) if u and u.strip()]
     if not urls:
         return "Unknown provider. Use a known name (OpenAI, Anthropic, OpenRouter, Xiaomi MiMo, Ollama, LM Studio) or paste its OpenAI-format base URL as the provider name."

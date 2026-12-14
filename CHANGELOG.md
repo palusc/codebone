@@ -13,6 +13,14 @@ App release `1.8a` maps to npm `1.8.0-a`; `1.8b` maps to `1.8.0-b`.
 
 ---
 
+## [2.0f] - 2026-12-14
+
+### Fixed
+- Reject OpenRouter batch-only model IDs in interactive model setup, which uses synchronous agent requests.
+- Keep custom API-key routing for coding agents on the standard DeepSeek V4.1 Flash 1017 model ID.
+
+---
+
 ## [2.0e] - 2026-12-11
 
 ### Changed
